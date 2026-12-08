@@ -291,4 +291,143 @@ input[type='range'].console-slider::-moz-range-thumb {
   .cdbpro-eq-bar-4 {
     transform: scaleY(0.8);
   }
+  .cdbpro-kb-active,
+  .cdbpro-light-sweep,
+  .cdbpro-filmstrip-track,
+  .cdbpro-reel-progress-fill {
+    animation: none !important;
+  }
+  .cdbpro-kb-active {
+    transform: scale(1.03) !important;
+  }
+  .cdbpro-reel-progress-fill {
+    transform: scaleX(1) !important;
+  }
 }
+
+/* Cinematic Landing Showreel — Compositor-Only Ken Burns Camera Motion */
+@keyframes cdbpro-kb-zoom-in {
+  0% {
+    transform: scale(1.02) translate3d(0%, 0%, 0);
+  }
+  100% {
+    transform: scale(1.14) translate3d(-1.6%, -1%, 0);
+  }
+}
+
+@keyframes cdbpro-kb-pan-left {
+  0% {
+    transform: scale(1.12) translate3d(2.4%, -0.6%, 0);
+  }
+  100% {
+    transform: scale(1.06) translate3d(-2.4%, 0.6%, 0);
+  }
+}
+
+@keyframes cdbpro-kb-zoom-out {
+  0% {
+    transform: scale(1.16) translate3d(1.2%, 1%, 0);
+  }
+  100% {
+    transform: scale(1.03) translate3d(-0.8%, -0.6%, 0);
+  }
+}
+
+@keyframes cdbpro-kb-pan-right {
+  0% {
+    transform: scale(1.11) translate3d(-2.5%, 0.8%, 0);
+  }
+  100% {
+    transform: scale(1.07) translate3d(2.2%, -0.8%, 0);
+  }
+}
+
+.cdbpro-kb-0 {
+  animation: cdbpro-kb-zoom-in 10.5s cubic-bezier(0.22, 0.08, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+.cdbpro-kb-1 {
+  animation: cdbpro-kb-pan-left 10.5s cubic-bezier(0.22, 0.08, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+.cdbpro-kb-2 {
+  animation: cdbpro-kb-zoom-out 10.5s cubic-bezier(0.22, 0.08, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+.cdbpro-kb-3 {
+  animation: cdbpro-kb-pan-right 10.5s cubic-bezier(0.22, 0.08, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+.cdbpro-kb-paused {
+  animation-play-state: paused;
+}
+
+/* Subtle diagonal volumetric light sweep across the hero backdrop */
+@keyframes cdbpro-light-sweep {
+  0% {
+    transform: translate3d(-38%, -12%, 0) rotate(-18deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.22;
+  }
+  70% {
+    opacity: 0.16;
+  }
+  100% {
+    transform: translate3d(118%, 8%, 0) rotate(-18deg);
+    opacity: 0;
+  }
+}
+
+.cdbpro-light-sweep {
+  animation: cdbpro-light-sweep 9.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Showreel chapter timeline fill (pure scaleX on compositor) */
+@keyframes cdbpro-reel-progress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.cdbpro-reel-progress-fill {
+  transform-origin: left center;
+  animation: cdbpro-reel-progress 6.2s linear forwards;
+  will-change: transform;
+}
+
+.cdbpro-reel-progress-paused {
+  animation-play-state: paused;
+}
+
+/* Continuous gliding horizontal promo filmstrip */
+@keyframes cdbpro-filmstrip-marquee {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.cdbpro-filmstrip-track {
+  display: flex;
+  width: max-content;
+  animation: cdbpro-filmstrip-marquee 44s linear infinite;
+  will-change: transform;
+}
+
+.cdbpro-filmstrip:hover .cdbpro-filmstrip-track,
+.cdbpro-filmstrip:focus-within .cdbpro-filmstrip-track {
+  animation-play-state: paused;
+}
+

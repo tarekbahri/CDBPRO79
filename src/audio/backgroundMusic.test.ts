@@ -4,15 +4,88 @@ import {
   BACKGROUND_MUSIC_SRC,
   BACKGROUND_MUSIC_VOLUME,
   clampBackgroundVolume,
+  classifyPlayError,
+  isAudioEffectivelyMuted,
   loadBgmMutedPreference,
   resolveBackgroundMusicUiState,
   saveBgmMutedPreference,
+  shouldAttemptInitialAutoplay,
   shouldAutoStartBackgroundMusic,
+  shouldShowLandingMusic,
 } from './backgroundMusic';
 
-test('background music constants point directly to /music.mp3 at 0.4 volume', () => {
-  assert.equal(BACKGROUND_MUSIC_SRC, '/music.mp3');
+test('background music constants point directly to /song/milytary.mp3 at 0.4 volume', () => {
+  assert.equal(BACKGROUND_MUSIC_SRC, '/song/milytary.mp3');
   assert.equal(BACKGROUND_MUSIC_VOLUME, 0.4);
+});
+
+test('shouldShowLandingMusic is true only on unauthenticated ready landing page', () => {
+  assert.equal(shouldShowLandingMusic({ loading: false, hasSession: false }), true);
+  assert.equal(shouldShowLandingMusic({ loading: true, hasSession: false }), false);
+  assert.equal(shouldShowLandingMusic({ loading: false, hasSession: true }), false);
+  assert.equal(shouldShowLandingMusic({ loading: true, hasSession: true }), false);
+});
+
+test('classifyPlayError categorizes browser DOMException error names', () => {
+  assert.equal(classifyPlayError({ name: 'NotAllowedError' }), 'blocked');
+  assert.equal(classifyPlayError({ name: 'NotSupportedError' }), 'unsupported');
+  assert.equal(classifyPlayError({ name: 'AbortError' }), 'aborted');
+  assert.equal(classifyPlayError(new Error('network')), 'other');
+  assert.equal(classifyPlayError(null), 'other');
+});
+
+test('shouldAttemptInitialAutoplay blocks redundant, muted, active, or blocked attempts', () => {
+  assert.equal(
+    shouldAttemptInitialAutoplay({
+      isMuted: false,
+      isPlaying: false,
+      autoplayBlocked: false,
+      inFlight: false,
+    }),
+    true
+  );
+  assert.equal(
+    shouldAttemptInitialAutoplay({
+      isMuted: true,
+      isPlaying: false,
+      autoplayBlocked: false,
+      inFlight: false,
+    }),
+    false
+  );
+  assert.equal(
+    shouldAttemptInitialAutoplay({
+      isMuted: false,
+      isPlaying: true,
+      autoplayBlocked: false,
+      inFlight: false,
+    }),
+    false
+  );
+  assert.equal(
+    shouldAttemptInitialAutoplay({
+      isMuted: false,
+      isPlaying: false,
+      autoplayBlocked: true,
+      inFlight: false,
+    }),
+    false
+  );
+  assert.equal(
+    shouldAttemptInitialAutoplay({
+      isMuted: false,
+      isPlaying: false,
+      autoplayBlocked: false,
+      inFlight: true,
+    }),
+    false
+  );
+});
+
+test('isAudioEffectivelyMuted handles muted flag and zero volume', () => {
+  assert.equal(isAudioEffectivelyMuted({ muted: true, volume: 0.4 }), true);
+  assert.equal(isAudioEffectivelyMuted({ muted: false, volume: 0 }), true);
+  assert.equal(isAudioEffectivelyMuted({ muted: false, volume: 0.4 }), false);
 });
 
 test('shouldAutoStartBackgroundMusic respects mute, playing, and toggle button clicks', () => {

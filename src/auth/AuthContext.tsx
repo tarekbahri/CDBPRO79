@@ -1,21 +1,25 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import type { Session, User } from '@supabase/supabase-js';
 import {
+  getActiveSupabaseClient,
+  getAuthProviderMode,
+  initializeAuthRuntime,
   signInWithEmail,
   signOutSession,
   signUpWithEmail,
-  supabase,
-  supabaseConfig,
+  type AuthProviderMode,
+  type AuthSession,
+  type AuthUser,
   type SignInResult,
   type SignOutResult,
   type SignUpResult,
 } from '../lib/supabaseClient';
 
 interface AuthContextValue {
-  session: Session | null;
-  user: User | null;
+  session: AuthSession | null;
+  user: AuthUser | null;
   loading: boolean;
   isConfigured: boolean;
+  authProvider: AuthProviderMode;
   isSigningOut: boolean;
   signUp: (email: string, password: string) => Promise<SignUpResult>;
   signIn: (email: string, password: string) => Promise<SignInResult>;
@@ -27,6 +31,7 @@ const AuthContext = createContext<AuthContextValue>({
   user: null,
   loading: true,
   isConfigured: false,
+  authProvider: 'unconfigured',
   isSigningOut: false,
   signUp: async () => ({
     ok: false,
@@ -44,48 +49,57 @@ const AuthContext = createContext<AuthContextValue>({
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState<boolean>(() => Boolean(supabase));
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [authProvider, setAuthProvider] = useState<AuthProviderMode>(() => getAuthProviderMode());
+  const [loading, setLoading] = useState<boolean>(true);
   const [isSigningOut, setIsSigningOut] = useState<boolean>(false);
 
   useEffect(() => {
-    if (!supabase) {
-      setSession(null);
-      setLoading(false);
-      return undefined;
-    }
-
     let active = true;
+    let unsubscribe: (() => void) | null = null;
 
-    void supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (!active) return;
-        setSession(data.session ?? null);
+    void initializeAuthRuntime().then((mode) => {
+      if (!active) return;
+      setAuthProvider(mode);
+
+      const client = getActiveSupabaseClient();
+      if (mode !== 'supabase' || !client) {
         setLoading(false);
-      })
-      .catch(() => {
+        return;
+      }
+
+      void client.auth
+        .getSession()
+        .then(({ data }) => {
+          if (!active) return;
+          setSession(data.session ?? null);
+          setLoading(false);
+        })
+        .catch(() => {
+          if (!active) return;
+          setSession(null);
+          setLoading(false);
+        });
+
+      const {
+        data: { subscription },
+      } = client.auth.onAuthStateChange((_event, nextSession) => {
         if (!active) return;
-        setSession(null);
+        setSession(nextSession ?? null);
         setLoading(false);
       });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (!active) return;
-      setSession(nextSession ?? null);
-      setLoading(false);
+      unsubscribe = () => subscription.unsubscribe();
     });
 
     return () => {
       active = false;
-      subscription.unsubscribe();
+      unsubscribe?.();
     };
   }, []);
 
   const signUp = useCallback(async (email: string, password: string): Promise<SignUpResult> => {
     const result = await signUpWithEmail(email, password);
+    setAuthProvider(getAuthProviderMode());
     if (result.ok && result.session) {
       setSession(result.session);
     }
@@ -94,6 +108,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signIn = useCallback(async (email: string, password: string): Promise<SignInResult> => {
     const result = await signInWithEmail(email, password);
+    setAuthProvider(getAuthProviderMode());
     if (result.ok && result.session) {
       setSession(result.session);
     }
@@ -116,13 +131,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       session,
       user: session?.user ?? null,
       loading,
-      isConfigured: supabaseConfig.isConfigured,
+      isConfigured: authProvider !== 'unconfigured',
+      authProvider,
       isSigningOut,
       signUp,
       signIn,
       signOut,
     }),
-    [session, loading, isSigningOut, signUp, signIn, signOut]
+    [session, loading, authProvider, isSigningOut, signUp, signIn, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

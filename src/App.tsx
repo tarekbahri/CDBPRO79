@@ -14,6 +14,7 @@ import { playWelcomeIntro } from './audio/welcomeAudio';
 import { AppSettingsDrawer, type AppSettingsTab } from './components/AppSettingsDrawer';
 import { AuthLandingPage } from './components/AuthLandingPage';
 import { AUTH_COPY } from './components/authCopy';
+import { shouldShowLandingMusic } from './audio/backgroundMusic';
 import { BackgroundMusicPlayer } from './components/BackgroundMusicPlayer';
 import { BuilderOverlay } from './components/BuilderOverlay';
 import { CameraBar } from './components/CameraBar';
@@ -251,7 +252,10 @@ export default function App() {
   return (
     <>
       {content}
-      <BackgroundMusicPlayer appTheme={appTheme} />
+      <BackgroundMusicPlayer
+        appTheme={appTheme}
+        active={shouldShowLandingMusic({ loading, hasSession: Boolean(session) })}
+      />
     </>
   );
 }

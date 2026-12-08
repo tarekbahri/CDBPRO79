@@ -37,6 +37,7 @@ export interface AuthLandingCopy {
   confirmEmailBody: string;
   confirmEmailAction: string;
   formFootnote: string;
+  formFootnoteLocal: string;
   loadingSession: string;
   logoutLabel: string;
   logoutBusyLabel: string;
@@ -107,6 +108,7 @@ export const AUTH_COPY: Record<AppLanguage, AuthLandingCopy> = {
       'We sent a confirmation link to your inbox. Open it to activate your account, or log in once confirmed.',
     confirmEmailAction: 'Go to Log In',
     formFootnote: 'Protected workspace · Powered by Supabase Auth',
+    formFootnoteLocal: 'Protected workspace · Server-verified Studio Auth',
     loadingSession: 'Verifying studio session...',
     logoutLabel: 'Logout',
     logoutBusyLabel: 'Exiting...',
@@ -227,6 +229,7 @@ export const AUTH_COPY: Record<AppLanguage, AuthLandingCopy> = {
       'أرسلنا رابط التفعيل إلى بريدك الإلكتروني. افتح الرابط لتفعيل حسابك، ثم سجّل الدخول للبدء فوراً.',
     confirmEmailAction: 'الانتقال لتسجيل الدخول',
     formFootnote: 'مساحة عمل محمية · مربوطة بـ Supabase Auth',
+    formFootnoteLocal: 'مساحة عمل محمية · مصادقة آمنة على الخادم',
     loadingSession: 'جارٍ التحقق من الجلسة...',
     logoutLabel: 'خروج',
     logoutBusyLabel: 'جارٍ الخروج...',
@@ -347,6 +350,7 @@ export const AUTH_COPY: Record<AppLanguage, AuthLandingCopy> = {
       'Un lien de confirmation a été envoyé dans votre boîte de réception. Validez-le puis connectez-vous.',
     confirmEmailAction: 'Aller à la connexion',
     formFootnote: 'Espace protégé · Authentification Supabase',
+    formFootnoteLocal: 'Espace protégé · Authentification serveur Studio',
     loadingSession: 'Vérification de la session...',
     logoutLabel: 'Déconnexion',
     logoutBusyLabel: 'Sortie...',
@@ -467,6 +471,7 @@ export const AUTH_COPY: Record<AppLanguage, AuthLandingCopy> = {
       'Wir haben dir einen Bestätigungslink gesendet. Öffne ihn zur Aktivierung und melde dich danach an.',
     confirmEmailAction: 'Zur Anmeldung',
     formFootnote: 'Geschützter Arbeitsbereich · Supabase Auth',
+    formFootnoteLocal: 'Geschützter Arbeitsbereich · Serverseitige Studio Auth',
     loadingSession: 'Sitzung wird geprüft...',
     logoutLabel: 'Abmelden',
     logoutBusyLabel: 'Abmelden...',
