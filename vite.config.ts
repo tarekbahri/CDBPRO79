@@ -35,44 +35,15 @@ export default defineConfig(({mode}) => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'prompt',
+        registerType: 'autoUpdate',
+        includeAssets: ['apple-touch-icon.png', 'icon.svg'],
         manifestFilename: 'manifest.json',
-        manifest: {
-          id: '/',
-          name: 'BEYOND3D Stage',
-          short_name: 'BEYOND3D',
-          description:
-            'Interactive 3D concert stage lighting, volumetric moving-head, and RGB laser show visualizer with Dual-Screen remote sync.',
-          display: 'standalone',
-          orientation: 'any',
-          background_color: '#000000',
-          theme_color: '#000000',
-          start_url: '/',
-          scope: '/',
-          icons: [
-            {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
+        // Read canonical public/manifest.json so dev, production build, and PWABuilder stay identical.
+        manifest: false,
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          navigateFallbackDenylist: [/^\/api\//],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json}'],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -105,7 +76,8 @@ export default defineConfig(({mode}) => {
           ],
         },
         devOptions: {
-          enabled: false,
+          enabled: true,
+          type: 'module',
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like

@@ -27,11 +27,19 @@ export interface StoredUserRecord {
   saltHex: string;
   hashHex: string;
   createdAt: string;
+  isBanned?: boolean;
 }
 
 export interface PublicAuthUser {
   id: string;
   email: string;
+  created_at: string;
+}
+
+export interface PublicProfileRecord {
+  id: string;
+  email: string;
+  is_banned: boolean;
   created_at: string;
 }
 
@@ -255,8 +263,13 @@ export class LocalAuthStore {
         ) {
           const rec = item as StoredUserRecord;
           const cleanEmail = rec.email.trim().toLowerCase();
-          this.usersByEmail.set(cleanEmail, { ...rec, email: cleanEmail });
-          this.usersById.set(rec.id, { ...rec, email: cleanEmail });
+          const hydrated: StoredUserRecord = {
+            ...rec,
+            email: cleanEmail,
+            isBanned: Boolean(rec.isBanned),
+          };
+          this.usersByEmail.set(cleanEmail, hydrated);
+          this.usersById.set(rec.id, hydrated);
         }
       }
     } catch {
@@ -376,6 +389,7 @@ export class LocalAuthStore {
       saltHex,
       hashHex,
       createdAt: new Date(this.now()).toISOString(),
+      isBanned: false,
     };
     this.usersByEmail.set(email, record);
     this.usersById.set(record.id, record);
@@ -392,7 +406,11 @@ export class LocalAuthStore {
     };
   }
 
-  async signIn(rawEmail: unknown, rawPassword: unknown): Promise<AuthActionResult> {
+  async signIn(
+    rawEmail: unknown,
+    rawPassword: unknown,
+    superAdminEmail?: string
+  ): Promise<AuthActionResult> {
     const email = normalizeAndValidateEmail(rawEmail);
     if (!email) {
       return { ok: false, status: 400, error: 'Invalid email' };
@@ -414,6 +432,12 @@ export class LocalAuthStore {
       return { ok: false, status: 401, error: 'Invalid login credentials' };
     }
 
+    const cleanAdmin = (superAdminEmail ?? '').trim().toLowerCase();
+    const isProtectedAdmin = Boolean(cleanAdmin) && record.email === cleanAdmin;
+    if (record.isBanned && !isProtectedAdmin) {
+      return { ok: false, status: 403, error: 'account_banned' };
+    }
+
     return {
       ok: true,
       status: 200,
@@ -421,12 +445,67 @@ export class LocalAuthStore {
     };
   }
 
-  verifyAccessToken(token: string): PublicAuthUser | null {
+  verifyAccessToken(token: string, options?: { allowBanned?: boolean; superAdminEmail?: string }): PublicAuthUser | null {
     const payload = this.parseAndVerifyToken(token);
     if (!payload) return null;
     const record = this.usersById.get(payload.sub);
     if (!record || record.email !== payload.email) return null;
+    const cleanAdmin = (options?.superAdminEmail ?? '').trim().toLowerCase();
+    const isProtectedAdmin = Boolean(cleanAdmin) && record.email === cleanAdmin;
+    if (!options?.allowBanned && record.isBanned && !isProtectedAdmin) return null;
     return this.toPublicUser(record);
+  }
+
+  getProfileById(userId: string): PublicProfileRecord | null {
+    const rec = this.usersById.get(userId);
+    if (!rec) return null;
+    return {
+      id: rec.id,
+      email: rec.email,
+      is_banned: Boolean(rec.isBanned),
+      created_at: rec.createdAt,
+    };
+  }
+
+  listProfiles(): PublicProfileRecord[] {
+    return Array.from(this.usersByEmail.values())
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((rec) => ({
+        id: rec.id,
+        email: rec.email,
+        is_banned: Boolean(rec.isBanned),
+        created_at: rec.createdAt,
+      }));
+  }
+
+  setUserBanned(
+    userId: string,
+    isBanned: boolean,
+    superAdminEmail: string
+  ): { ok: true; profile: PublicProfileRecord } | { ok: false; status: number; error: string } {
+    const rec = this.usersById.get(userId);
+    if (!rec) {
+      return { ok: false, status: 404, error: 'User not found' };
+    }
+    const cleanAdmin = superAdminEmail.trim().toLowerCase();
+    if (cleanAdmin && rec.email === cleanAdmin && isBanned) {
+      return { ok: false, status: 400, error: 'Cannot ban Super Admin account' };
+    }
+    rec.isBanned = Boolean(isBanned);
+    try {
+      this.persistToDisk();
+    } catch {
+      // Non-fatal in read-only containers
+    }
+    return {
+      ok: true,
+      profile: {
+        id: rec.id,
+        email: rec.email,
+        is_banned: Boolean(rec.isBanned),
+        created_at: rec.createdAt,
+      },
+    };
   }
 
   revokeAccessToken(token: string): boolean {

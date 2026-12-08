@@ -30,16 +30,18 @@ const PUBLIC_ASSET_FILES = [
 const PUBLIC_MANIFEST_JSON = JSON.stringify(
   {
     id: '/',
-    name: 'BEYOND3D Stage',
-    short_name: 'BEYOND3D',
+    name: 'CDBPRO — Concert Design Builder Pro',
+    short_name: 'CDBPRO',
     description:
-      'Interactive 3D concert stage lighting, volumetric moving-head, and RGB laser show visualizer with Dual-Screen remote sync.',
-    display: 'standalone',
-    orientation: 'any',
-    background_color: '#000000',
-    theme_color: '#000000',
+      'Concert Design Builder Pro (CDBPRO) — Interactive 3D concert stage lighting, photorealistic touring hardware, Timecode Show Timeline, RGB laser & pyro visualizer.',
     start_url: '/',
     scope: '/',
+    display: 'standalone',
+    display_override: ['fullscreen', 'standalone'],
+    orientation: 'any',
+    background_color: '#05080f',
+    theme_color: '#05080f',
+    categories: ['entertainment', 'music', 'graphics', 'productivity'],
     icons: [
       {
         src: '/pwa-192x192.png',

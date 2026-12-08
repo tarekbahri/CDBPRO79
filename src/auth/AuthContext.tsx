@@ -1,5 +1,16 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  DEFAULT_APP_SETTINGS,
+  DEFAULT_SUPER_ADMIN_EMAIL,
+  isSuperAdminEmail,
+  type AppSettingsRecord,
+} from '../lib/adminConfig';
+import {
+  checkAndEnsureUserProfile,
+  fetchAppSettings,
+  getEffectiveSuperAdminEmail,
+} from '../lib/adminService';
+import {
   getActiveSupabaseClient,
   getAuthProviderMode,
   initializeAuthRuntime,
@@ -21,6 +32,12 @@ interface AuthContextValue {
   isConfigured: boolean;
   authProvider: AuthProviderMode;
   isSigningOut: boolean;
+  isAdmin: boolean;
+  superAdminEmail: string;
+  isBanned: boolean;
+  appSettings: AppSettingsRecord;
+  refreshAppSettings: () => Promise<AppSettingsRecord>;
+  setAppSettingsDirect: (next: AppSettingsRecord) => void;
   signUp: (email: string, password: string) => Promise<SignUpResult>;
   signIn: (email: string, password: string) => Promise<SignInResult>;
   signOut: () => Promise<SignOutResult>;
@@ -33,6 +50,12 @@ const AuthContext = createContext<AuthContextValue>({
   isConfigured: false,
   authProvider: 'unconfigured',
   isSigningOut: false,
+  isAdmin: false,
+  superAdminEmail: DEFAULT_SUPER_ADMIN_EMAIL,
+  isBanned: false,
+  appSettings: DEFAULT_APP_SETTINGS,
+  refreshAppSettings: async () => DEFAULT_APP_SETTINGS,
+  setAppSettingsDirect: () => undefined,
   signUp: async () => ({
     ok: false,
     session: null,
@@ -51,41 +74,87 @@ const AuthContext = createContext<AuthContextValue>({
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [authProvider, setAuthProvider] = useState<AuthProviderMode>(() => getAuthProviderMode());
+  const [superAdminEmail, setSuperAdminEmail] = useState<string>(() =>
+    getEffectiveSuperAdminEmail()
+  );
   const [loading, setLoading] = useState<boolean>(true);
   const [isSigningOut, setIsSigningOut] = useState<boolean>(false);
+  const [isBanned, setIsBanned] = useState<boolean>(false);
+  const [appSettings, setAppSettings] = useState<AppSettingsRecord>(DEFAULT_APP_SETTINGS);
+
+  const refreshAppSettings = useCallback(async (): Promise<AppSettingsRecord> => {
+    const res = await fetchAppSettings();
+    const next = res.data ?? DEFAULT_APP_SETTINGS;
+    setAppSettings(next);
+    return next;
+  }, []);
+
+  const syncProfileForSession = useCallback(async (activeSession: AuthSession | null) => {
+    if (!activeSession?.user?.id) {
+      setIsBanned(false);
+      return { isBanned: false };
+    }
+    const profileRes = await checkAndEnsureUserProfile({
+      userId: activeSession.user.id,
+      email: activeSession.user.email,
+    });
+    const banned = Boolean(profileRes.data?.isBanned);
+    setIsBanned(banned);
+    return { isBanned: banned };
+  }, []);
 
   useEffect(() => {
     let active = true;
     let unsubscribe: (() => void) | null = null;
 
-    void initializeAuthRuntime().then((mode) => {
+    void initializeAuthRuntime().then(async (mode) => {
       if (!active) return;
       setAuthProvider(mode);
+      setSuperAdminEmail(getEffectiveSuperAdminEmail());
+
+      const settingsPromise = fetchAppSettings();
 
       const client = getActiveSupabaseClient();
       if (mode !== 'supabase' || !client) {
+        const settingsRes = await settingsPromise;
+        if (!active) return;
+        if (settingsRes.data) setAppSettings(settingsRes.data);
         setLoading(false);
         return;
       }
 
-      void client.auth
-        .getSession()
-        .then(({ data }) => {
-          if (!active) return;
-          setSession(data.session ?? null);
-          setLoading(false);
-        })
-        .catch(() => {
-          if (!active) return;
-          setSession(null);
-          setLoading(false);
-        });
+      try {
+        const [sessionRes, settingsRes] = await Promise.all([
+          client.auth.getSession(),
+          settingsPromise,
+        ]);
+        if (!active) return;
+        if (settingsRes.data) setAppSettings(settingsRes.data);
+        const initialSession = sessionRes.data.session ?? null;
+        setSession(initialSession);
+        if (initialSession) {
+          await syncProfileForSession(initialSession);
+        } else {
+          setIsBanned(false);
+        }
+      } catch {
+        if (!active) return;
+        setSession(null);
+        setIsBanned(false);
+      } finally {
+        if (active) setLoading(false);
+      }
 
       const {
         data: { subscription },
       } = client.auth.onAuthStateChange((_event, nextSession) => {
         if (!active) return;
         setSession(nextSession ?? null);
+        if (nextSession) {
+          void syncProfileForSession(nextSession);
+        } else {
+          setIsBanned(false);
+        }
         setLoading(false);
       });
       unsubscribe = () => subscription.unsubscribe();
@@ -95,36 +164,105 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       active = false;
       unsubscribe?.();
     };
-  }, []);
+  }, [syncProfileForSession]);
 
-  const signUp = useCallback(async (email: string, password: string): Promise<SignUpResult> => {
-    const result = await signUpWithEmail(email, password);
-    setAuthProvider(getAuthProviderMode());
-    if (result.ok && result.session) {
-      setSession(result.session);
-    }
-    return result;
-  }, []);
+  // Periodically sync global app settings (announcements / maintenance) and own ban state
+  useEffect(() => {
+    if (loading || authProvider === 'unconfigured') return undefined;
 
-  const signIn = useCallback(async (email: string, password: string): Promise<SignInResult> => {
-    const result = await signInWithEmail(email, password);
-    setAuthProvider(getAuthProviderMode());
-    if (result.ok && result.session) {
+    const poll = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void refreshAppSettings();
+      if (session?.user?.id) {
+        void syncProfileForSession(session);
+      }
+    };
+
+    const intervalId = window.setInterval(poll, 30_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') poll();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [loading, authProvider, session, refreshAppSettings, syncProfileForSession]);
+
+  const signUp = useCallback(
+    async (email: string, password: string): Promise<SignUpResult> => {
+      const result = await signUpWithEmail(email, password);
+      setAuthProvider(getAuthProviderMode());
+      setSuperAdminEmail(getEffectiveSuperAdminEmail());
+      if (result.ok && result.session) {
+        setSession(result.session);
+        setIsBanned(false);
+        void checkAndEnsureUserProfile({
+          userId: result.session.user.id,
+          email: result.session.user.email,
+        });
+        void refreshAppSettings();
+      }
+      return result;
+    },
+    [refreshAppSettings]
+  );
+
+  const signIn = useCallback(
+    async (email: string, password: string): Promise<SignInResult> => {
+      const result = await signInWithEmail(email, password);
+      setAuthProvider(getAuthProviderMode());
+      const effectiveAdmin = getEffectiveSuperAdminEmail();
+      setSuperAdminEmail(effectiveAdmin);
+
+      if (!result.ok || !result.session) {
+        return result;
+      }
+
+      // Immediately verify profiles.is_banned on login before allowing access
+      const profileCheck = await checkAndEnsureUserProfile({
+        userId: result.session.user.id,
+        email: result.session.user.email,
+      });
+      const isAdminAccount = isSuperAdminEmail(result.session.user.email, effectiveAdmin);
+      if (!isAdminAccount && profileCheck.data?.isBanned) {
+        await signOutSession();
+        setSession(null);
+        setIsBanned(false);
+        return {
+          ok: false,
+          session: null,
+          user: null,
+          errorCode: 'account_banned',
+        };
+      }
+
+      setIsBanned(false);
       setSession(result.session);
-    }
-    return result;
-  }, []);
+      void refreshAppSettings();
+      return result;
+    },
+    [refreshAppSettings]
+  );
 
   const signOut = useCallback(async (): Promise<SignOutResult> => {
     setIsSigningOut(true);
     try {
       const result = await signOutSession();
       setSession(null);
+      setIsBanned(false);
+      void refreshAppSettings();
       return result;
     } finally {
       setIsSigningOut(false);
     }
-  }, []);
+  }, [refreshAppSettings]);
+
+  const isAdmin = useMemo(
+    () => Boolean(session?.user?.email && isSuperAdminEmail(session.user.email, superAdminEmail)),
+    [session?.user?.email, superAdminEmail]
+  );
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -134,11 +272,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isConfigured: authProvider !== 'unconfigured',
       authProvider,
       isSigningOut,
+      isAdmin,
+      superAdminEmail,
+      isBanned: isAdmin ? false : isBanned,
+      appSettings,
+      refreshAppSettings,
+      setAppSettingsDirect: setAppSettings,
       signUp,
       signIn,
       signOut,
     }),
-    [session, loading, authProvider, isSigningOut, signUp, signIn, signOut]
+    [
+      session,
+      loading,
+      authProvider,
+      isSigningOut,
+      isAdmin,
+      superAdminEmail,
+      isBanned,
+      appSettings,
+      refreshAppSettings,
+      signUp,
+      signIn,
+      signOut,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

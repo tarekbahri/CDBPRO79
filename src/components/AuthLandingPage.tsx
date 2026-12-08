@@ -23,6 +23,7 @@ import {
   type AuthFormMode,
 } from '../lib/supabaseConfig';
 import { APP_THEMES, getAppTheme, type AppThemeId } from '../theme/appTheme';
+import { AnnouncementBanner } from './AnnouncementBanner';
 import { AUTH_COPY } from './authCopy';
 import {
   ContinuousFilmstripSection,
@@ -117,7 +118,7 @@ export const AuthLandingPage: React.FC<AuthLandingPageProps> = ({
   onChangeAppTheme,
 }) => {
   const { language, setLanguage } = useI18n();
-  const { signUp, signIn, authProvider } = useAuth();
+  const { signUp, signIn, authProvider, appSettings } = useAuth();
   const bgmState = useLandingBgmState();
 
   const copy = AUTH_COPY[language] ?? AUTH_COPY.en;
@@ -265,6 +266,8 @@ export const AuthLandingPage: React.FC<AuthLandingPageProps> = ({
         color: isLight ? '#0f172a' : '#f1f5f9',
       }}
     >
+      <AnnouncementBanner message={appSettings.announcement} appTheme={appTheme} />
+
       {/* Clean Single-Row 3-Zone Opaque Top Navigation Bar (zero ghost-bleed on mobile) */}
       <header
         className="sticky top-0 z-30 w-full border-b safe-area-header"

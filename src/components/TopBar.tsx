@@ -11,6 +11,7 @@ import {
   Home,
   Loader2,
   LogOut,
+  MessageSquarePlus,
   Music,
   Music2,
   Pause,
@@ -18,6 +19,7 @@ import {
   Power,
   Save,
   Settings,
+  ShieldCheck,
   Sliders,
   Smartphone,
   Sparkles,
@@ -71,10 +73,13 @@ interface TopBarProps {
   isRecording?: boolean;
   recordingSeconds?: number;
   onStopRecording?: () => void;
-  // Auth
+  // Auth & Admin / Support
   userEmail?: string;
   isSigningOut?: boolean;
   onLogout?: () => void;
+  isAdmin?: boolean;
+  onOpenAdmin?: () => void;
+  onOpenSupport?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -115,6 +120,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   userEmail,
   isSigningOut = false,
   onLogout,
+  isAdmin = false,
+  onOpenAdmin,
+  onOpenSupport,
 }) => {
   const { t, language } = useI18n();
   const authCopy = AUTH_COPY[language] ?? AUTH_COPY.en;
@@ -473,28 +481,88 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
         </div>
 
-        {/* Pinned Global Far-Right LOGOUT Button (always reachable on all viewports) */}
-        {onLogout && (
-          <div className="ps-1.5 pe-2 h-full flex items-center shrink-0 border-s border-white/10">
-            <button
-              type="button"
-              onClick={onLogout}
-              disabled={isSigningOut}
-              title={
-                userEmail
-                  ? `${authCopy.signedInAs} ${userEmail} — ${authCopy.logoutLabel}`
-                  : authCopy.logoutLabel
-              }
-              aria-label={authCopy.logoutLabel}
-              className="flex items-center gap-1.5 px-2.5 h-7 rounded-md text-[11px] font-display font-bold tracking-wide bg-rose-500/12 hover:bg-rose-500/25 border border-rose-500/45 hover:border-rose-400/80 text-rose-200 hover:text-white cursor-pointer disabled:opacity-60 disabled:cursor-wait whitespace-nowrap shrink-0 transition-colors"
-            >
-              {isSigningOut ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-300 shrink-0" />
-              ) : (
-                <LogOut className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-              )}
-              <span>{isSigningOut ? authCopy.logoutBusyLabel : authCopy.logoutLabel}</span>
-            </button>
+        {/* Pinned Global Far-Right Admin/Support & LOGOUT Controls (always reachable on all viewports) */}
+        {(onLogout || (isAdmin && onOpenAdmin) || (!isAdmin && onOpenSupport)) && (
+          <div className="ps-1.5 pe-2 h-full flex items-center gap-1.5 shrink-0 border-s border-white/10 bg-[#08090d]">
+            {isAdmin && onOpenAdmin ? (
+              <button
+                type="button"
+                data-testid="topbar-admin-btn"
+                onClick={onOpenAdmin}
+                title={isAr ? 'لوحة الإدارة (Admin)' : 'Admin Dashboard'}
+                aria-label={isAr ? 'لوحة الإدارة (Admin)' : 'Admin Dashboard'}
+                className="flex items-center gap-1.5 px-2.5 h-7 rounded-md text-[11px] font-display font-bold tracking-wide bg-amber-500 hover:bg-amber-400 border border-amber-300 text-slate-950 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  {isAr
+                    ? 'لوحة الإدارة (Admin)'
+                    : language === 'fr'
+                    ? 'Admin'
+                    : language === 'de'
+                    ? 'Admin'
+                    : 'Admin'}
+                </span>
+              </button>
+            ) : !isAdmin && onOpenSupport ? (
+              <button
+                type="button"
+                data-testid="topbar-support-btn"
+                onClick={onOpenSupport}
+                title={
+                  isAr
+                    ? 'الدعم / إرسال شكوى'
+                    : language === 'fr'
+                    ? 'Support / Réclamation'
+                    : language === 'de'
+                    ? 'Support / Feedback'
+                    : 'Support / Complaint'
+                }
+                aria-label={
+                  isAr
+                    ? 'الدعم / إرسال شكوى'
+                    : language === 'fr'
+                    ? 'Support / Réclamation'
+                    : language === 'de'
+                    ? 'Support / Feedback'
+                    : 'Support / Complaint'
+                }
+                className="flex items-center gap-1.5 px-2.5 h-7 rounded-md text-[11px] font-semibold tracking-wide bg-sky-500/15 hover:bg-sky-500/28 border border-sky-400/45 hover:border-sky-300/75 text-sky-100 hover:text-white cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />
+                <span className="hidden md:inline">
+                  {isAr
+                    ? 'الدعم / إرسال شكوى'
+                    : language === 'fr'
+                    ? 'Support'
+                    : language === 'de'
+                    ? 'Support'
+                    : 'Support'}
+                </span>
+              </button>
+            ) : null}
+
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                disabled={isSigningOut}
+                title={
+                  userEmail
+                    ? `${authCopy.signedInAs} ${userEmail} — ${authCopy.logoutLabel}`
+                    : authCopy.logoutLabel
+                }
+                aria-label={authCopy.logoutLabel}
+                className="flex items-center gap-1.5 px-2.5 h-7 rounded-md text-[11px] font-display font-bold tracking-wide bg-rose-500/12 hover:bg-rose-500/25 border border-rose-500/45 hover:border-rose-400/80 text-rose-200 hover:text-white cursor-pointer disabled:opacity-60 disabled:cursor-wait whitespace-nowrap shrink-0 transition-colors"
+              >
+                {isSigningOut ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-300 shrink-0" />
+                ) : (
+                  <LogOut className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+                )}
+                <span>{isSigningOut ? authCopy.logoutBusyLabel : authCopy.logoutLabel}</span>
+              </button>
+            )}
           </div>
         )}
       </div>

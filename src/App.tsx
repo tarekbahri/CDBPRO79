@@ -11,12 +11,17 @@ import {
   type AppAudioSettings,
 } from './audio/appAudioSettings';
 import { playWelcomeIntro } from './audio/welcomeAudio';
+import { BannedAccountScreen, MaintenanceScreen } from './components/AccessGateScreens';
+import { AdminDashboardModal } from './components/AdminDashboardModal';
+import { AnnouncementBanner } from './components/AnnouncementBanner';
 import { AppSettingsDrawer, type AppSettingsTab } from './components/AppSettingsDrawer';
 import { AuthLandingPage } from './components/AuthLandingPage';
 import { AUTH_COPY } from './components/authCopy';
 import { shouldShowLandingMusic } from './audio/backgroundMusic';
 import { BackgroundMusicPlayer } from './components/BackgroundMusicPlayer';
 import { BuilderOverlay } from './components/BuilderOverlay';
+import { SupportComplaintModal } from './components/SupportComplaintModal';
+import { resolveAccessGate } from './lib/adminConfig';
 import { CameraBar } from './components/CameraBar';
 import { CinemaPathPanel } from './components/CinemaPathPanel';
 import { DualScreenModal } from './components/DualScreenModal';
@@ -182,7 +187,10 @@ import {
 } from './types/stage';
 
 interface AuthenticatedStudioAppProps {
+  userId: string;
   userEmail: string;
+  isAdmin: boolean;
+  announcement: string;
   isSigningOut: boolean;
   onLogout: () => Promise<void>;
   appTheme: AppThemeId;
@@ -191,7 +199,16 @@ interface AuthenticatedStudioAppProps {
 
 export default function App() {
   const { language } = useI18n();
-  const { session, loading, isSigningOut, signOut } = useAuth();
+  const {
+    session,
+    loading,
+    isSigningOut,
+    isAdmin,
+    superAdminEmail,
+    isBanned,
+    appSettings,
+    signOut,
+  } = useAuth();
   const [appTheme, setAppTheme] = useState<AppThemeId>(() => loadStoredAppTheme());
 
   useEffect(() => {
@@ -208,60 +225,82 @@ export default function App() {
     await signOut();
   }, [signOut]);
 
-  const content = loading ? (() => {
-    const theme = getAppTheme(appTheme);
-    const copy = AUTH_COPY[language] ?? AUTH_COPY.en;
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        className="w-screen h-dvh flex flex-col items-center justify-center gap-4 px-6 text-center"
-        style={{
-          backgroundColor: theme.bgHex,
-          color: theme.isLight ? '#0f172a' : '#f1f5f9',
-        }}
-      >
-        <span dir="ltr" className="font-display text-2xl font-bold tracking-wider">
-          CDB<span style={{ color: theme.accentHex }}>PRO</span>
-        </span>
-        <div className="flex items-center gap-2 text-xs sm:text-sm opacity-80">
-          <Loader2
-            className="w-4 h-4 animate-spin shrink-0"
-            style={{ color: theme.accentHex }}
-          />
-          <span>{copy.loadingSession}</span>
-        </div>
-      </div>
+  const gate = resolveAccessGate({
+    loading,
+    hasSession: Boolean(session),
+    sessionEmail: session?.user?.email,
+    isBanned,
+    maintenanceMode: appSettings.maintenance_mode,
+    adminEmail: superAdminEmail,
+  });
+
+  const content =
+    gate === 'loading' ? (
+      (() => {
+        const theme = getAppTheme(appTheme);
+        const copy = AUTH_COPY[language] ?? AUTH_COPY.en;
+        return (
+          <div
+            role="status"
+            aria-live="polite"
+            className="w-screen h-dvh flex flex-col items-center justify-center gap-4 px-6 text-center"
+            style={{
+              backgroundColor: theme.bgHex,
+              color: theme.isLight ? '#0f172a' : '#f1f5f9',
+            }}
+          >
+            <span dir="ltr" className="font-display text-2xl font-bold tracking-wider">
+              CDB<span style={{ color: theme.accentHex }}>PRO</span>
+            </span>
+            <div className="flex items-center gap-2 text-xs sm:text-sm opacity-80">
+              <Loader2
+                className="w-4 h-4 animate-spin shrink-0"
+                style={{ color: theme.accentHex }}
+              />
+              <span>{copy.loadingSession}</span>
+            </div>
+          </div>
+        );
+      })()
+    ) : gate === 'banned' ? (
+      <BannedAccountScreen appTheme={appTheme} userEmail={session?.user?.email} />
+    ) : gate === 'maintenance' ? (
+      <MaintenanceScreen appTheme={appTheme} announcement={appSettings.announcement} />
+    ) : gate === 'unauthenticated' || !session ? (
+      <AuthLandingPage appTheme={appTheme} onChangeAppTheme={handleChangeAppTheme} />
+    ) : (
+      <AuthenticatedStudioApp
+        key={session.user.id}
+        userId={session.user.id}
+        userEmail={session.user.email ?? ''}
+        isAdmin={isAdmin}
+        announcement={appSettings.announcement}
+        isSigningOut={isSigningOut}
+        onLogout={handleLogout}
+        appTheme={appTheme}
+        onChangeAppTheme={handleChangeAppTheme}
+      />
     );
-  })() : !session ? (
-    <AuthLandingPage
-      appTheme={appTheme}
-      onChangeAppTheme={handleChangeAppTheme}
-    />
-  ) : (
-    <AuthenticatedStudioApp
-      key={session.user.id}
-      userEmail={session.user.email ?? ''}
-      isSigningOut={isSigningOut}
-      onLogout={handleLogout}
-      appTheme={appTheme}
-      onChangeAppTheme={handleChangeAppTheme}
-    />
-  );
 
   return (
     <>
       {content}
       <BackgroundMusicPlayer
         appTheme={appTheme}
-        active={shouldShowLandingMusic({ loading, hasSession: Boolean(session) })}
+        active={
+          gate === 'unauthenticated' &&
+          shouldShowLandingMusic({ loading, hasSession: Boolean(session) })
+        }
       />
     </>
   );
 }
 
 function AuthenticatedStudioApp({
+  userId,
   userEmail,
+  isAdmin,
+  announcement,
   isSigningOut,
   onLogout,
   appTheme,
@@ -281,6 +320,8 @@ function AuthenticatedStudioApp({
   const [homeDashboardOpen, setHomeDashboardOpen] = useState<boolean>(false);
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState<boolean>(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<AppSettingsTab>('general');
+  const [adminDashboardOpen, setAdminDashboardOpen] = useState<boolean>(false);
+  const [supportModalOpen, setSupportModalOpen] = useState<boolean>(false);
   const [mode, setMode] = useState<AppMode>('builder');
   const [blocks, setBlocks] = useState<VoxelBlock[]>([]);
   const [undoStack, setUndoStack] = useState<VoxelBlock[][]>([]);
@@ -4088,54 +4129,60 @@ function AuthenticatedStudioApp({
     >
       <audio ref={remoteAudioElRef} autoPlay playsInline className="hidden" />
       {!isDisplayMode && !showFullConsole && (
-        <TopBar
-          mode={mode}
-          masterPower={consoleState.masterPower}
-          onTogglePower={handleTogglePower}
-          onChangeMode={handleChangeMode}
-          dualRole={dualRole}
-          dualStatus={dualStatus}
-          dualRoomCode={dualRoomCode}
-          onOpenDualScreen={() => setDualModalOpen(true)}
-          onOpenSaveProject={handleOpenSaveProject}
-          onOpenLoadProject={handleOpenLoadProject}
-          onDownloadSingleHtml={handleDownloadSingleHtml}
-          isPackagingZip={isPackagingZip}
-          onDownloadSourceZip={handleDownloadSourceZip}
-          audioStatus={audioStatus}
-          onUploadMusic={handleUploadMusic}
-          onToggleAudioPlayPause={handleToggleAudioPlayPause}
-          onStopAudio={handleStopAudio}
-          djBrandText={consoleState.logoLasText}
-          onChangeDjBrand={(text) => handleChangeConsole({ logoLasText: text })}
-          ambientMusicEnabled={appAudioSettings.ambientMusicEnabled}
-          ambientVolume={appAudioSettings.ambientVolume}
-          onToggleAmbientMusic={handleToggleAmbientMusic}
-          onChangeAmbientVolume={handleChangeAmbientVolume}
-          onOpenHome={() => setHomeDashboardOpen(true)}
-          onOpenSettings={() => {
-            setSettingsInitialTab('general');
-            setSettingsDrawerOpen(true);
-          }}
-          onOpenTimeline={() => setTimecodeOpen((v) => !v)}
-          timelineOpen={timecodeOpen}
-          onOpenStagePlot={() => setStagePlotOpen(true)}
-          onOpenRecorder={() => setRecorderOpen(true)}
-          onOpenMidi={() => setMidiOpen(true)}
-          midiConnectedCount={midiDevices.length}
-          isRecording={isRecording}
-          recordingSeconds={recordingSeconds}
-          onStopRecording={() => {
-            void handleStopRecording();
-          }}
-          userEmail={userEmail}
-          isSigningOut={isSigningOut}
-          onLogout={() => {
-            ambientAudio.stop(100);
-            handleStopAudio();
-            void onLogout();
-          }}
-        />
+        <>
+          <AnnouncementBanner message={announcement} appTheme={appTheme} compact />
+          <TopBar
+            mode={mode}
+            masterPower={consoleState.masterPower}
+            onTogglePower={handleTogglePower}
+            onChangeMode={handleChangeMode}
+            dualRole={dualRole}
+            dualStatus={dualStatus}
+            dualRoomCode={dualRoomCode}
+            onOpenDualScreen={() => setDualModalOpen(true)}
+            onOpenSaveProject={handleOpenSaveProject}
+            onOpenLoadProject={handleOpenLoadProject}
+            onDownloadSingleHtml={handleDownloadSingleHtml}
+            isPackagingZip={isPackagingZip}
+            onDownloadSourceZip={handleDownloadSourceZip}
+            audioStatus={audioStatus}
+            onUploadMusic={handleUploadMusic}
+            onToggleAudioPlayPause={handleToggleAudioPlayPause}
+            onStopAudio={handleStopAudio}
+            djBrandText={consoleState.logoLasText}
+            onChangeDjBrand={(text) => handleChangeConsole({ logoLasText: text })}
+            ambientMusicEnabled={appAudioSettings.ambientMusicEnabled}
+            ambientVolume={appAudioSettings.ambientVolume}
+            onToggleAmbientMusic={handleToggleAmbientMusic}
+            onChangeAmbientVolume={handleChangeAmbientVolume}
+            onOpenHome={() => setHomeDashboardOpen(true)}
+            onOpenSettings={() => {
+              setSettingsInitialTab('general');
+              setSettingsDrawerOpen(true);
+            }}
+            onOpenTimeline={() => setTimecodeOpen((v) => !v)}
+            timelineOpen={timecodeOpen}
+            onOpenStagePlot={() => setStagePlotOpen(true)}
+            onOpenRecorder={() => setRecorderOpen(true)}
+            onOpenMidi={() => setMidiOpen(true)}
+            midiConnectedCount={midiDevices.length}
+            isRecording={isRecording}
+            recordingSeconds={recordingSeconds}
+            onStopRecording={() => {
+              void handleStopRecording();
+            }}
+            userEmail={userEmail}
+            isAdmin={isAdmin}
+            onOpenAdmin={isAdmin ? () => setAdminDashboardOpen(true) : undefined}
+            onOpenSupport={!isAdmin ? () => setSupportModalOpen(true) : undefined}
+            isSigningOut={isSigningOut}
+            onLogout={() => {
+              ambientAudio.stop(100);
+              handleStopAudio();
+              void onLogout();
+            }}
+          />
+        </>
       )}
 
       {showFullConsole ? (
@@ -4857,6 +4904,22 @@ function AuthenticatedStudioApp({
           void handleCaptureSnapshot(scale);
         }}
       />
+
+      <SupportComplaintModal
+        open={!isAdmin && supportModalOpen}
+        onClose={() => setSupportModalOpen(false)}
+        userId={userId}
+        userEmail={userEmail}
+        appTheme={appTheme}
+      />
+
+      {isAdmin && (
+        <AdminDashboardModal
+          open={adminDashboardOpen}
+          onClose={() => setAdminDashboardOpen(false)}
+          appTheme={appTheme}
+        />
+      )}
 
       {showIntro && (
         <IntroSplashScreen

@@ -15,7 +15,7 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={() => void install()}
-        title="Install BEYOND3D Stage as standalone app"
+        title="Install CDBPRO as a full-screen standalone app"
         className="flex items-center gap-1 px-2 h-7 rounded-md text-[11px] font-semibold bg-cyan-500/15 border border-cyan-400/50 text-cyan-200 hover:bg-cyan-500/25 whitespace-nowrap shrink-0 cursor-pointer"
       >
         <Download className="w-3 h-3 shrink-0" />
@@ -53,7 +53,7 @@ export const PWAInstallButton: React.FC = () => {
                 </button>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Launch <strong className="text-white">BEYOND3D Stage</strong> completely borderless with zero Safari bars:
+                Launch <strong className="text-white">CDBPRO</strong> completely borderless with zero Safari bars:
               </p>
               <ol className="mt-3 space-y-2 text-xs text-slate-200 list-decimal list-inside">
                 <li>
@@ -63,7 +63,7 @@ export const PWAInstallButton: React.FC = () => {
                   Scroll down and tap <strong className="text-cyan-300">Add to Home Screen</strong>.
                 </li>
                 <li>
-                  Open <strong className="text-white">BEYOND3D</strong> from your Home Screen in landscape for pure edge-to-edge 3D visuals.
+                  Open <strong className="text-white">CDBPRO</strong> from your Home Screen for pure edge-to-edge 3D visuals.
                 </li>
               </ol>
               <button

@@ -69,6 +69,7 @@ let runtimeInitPromise: Promise<AuthProviderMode> | null = null;
 
 // Held strictly in JS memory (never written to localStorage/sessionStorage)
 let inMemoryLocalToken: string | null = null;
+let runtimeSuperAdminEmail: string | null = null;
 
 export function getActiveSupabaseClient(): SupabaseClient | null {
   return activeSupabaseClient;
@@ -76,6 +77,14 @@ export function getActiveSupabaseClient(): SupabaseClient | null {
 
 export function getAuthProviderMode(): AuthProviderMode {
   return activeProviderMode;
+}
+
+export function getInMemoryLocalToken(): string | null {
+  return inMemoryLocalToken;
+}
+
+export function getRuntimeSuperAdminEmail(): string | null {
+  return runtimeSuperAdminEmail;
 }
 
 /**
@@ -113,7 +122,11 @@ export async function initializeAuthRuntime(): Promise<AuthProviderMode> {
         mode?: unknown;
         url?: unknown;
         anonKey?: unknown;
+        superAdminEmail?: unknown;
       };
+      if (typeof payload.superAdminEmail === 'string' && payload.superAdminEmail.trim()) {
+        runtimeSuperAdminEmail = payload.superAdminEmail.trim().toLowerCase();
+      }
       if (
         payload.mode === 'supabase' &&
         typeof payload.url === 'string' &&

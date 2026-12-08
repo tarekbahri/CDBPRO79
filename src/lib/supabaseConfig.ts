@@ -184,6 +184,7 @@ const AUTH_ERROR_COPY: Record<
     invalidEmail: string;
     rateLimit: string;
     networkError: string;
+    accountBanned: string;
     generic: string;
   }
 > = {
@@ -197,6 +198,7 @@ const AUTH_ERROR_COPY: Record<
     invalidEmail: 'The email address format was rejected. Please enter a valid email.',
     rateLimit: 'Too many authentication attempts. Please wait a moment and try again.',
     networkError: 'Unable to reach Supabase right now. Check your network connection and project URL.',
+    accountBanned: 'Your account has been suspended by administration.',
     generic: 'Authentication failed. Please try again.',
   },
   ar: {
@@ -209,6 +211,7 @@ const AUTH_ERROR_COPY: Record<
     invalidEmail: 'صيغة البريد الإلكتروني غير مقبولة. يرجى إدخال بريد صحيح.',
     rateLimit: 'عدد محاولات كبير خلال وقت قصير. انتظر لحظة ثم أعد المحاولة.',
     networkError: 'تعذّر الاتصال بخادم Supabase حالياً. تحقق من الإنترنت ورابط المشروع.',
+    accountBanned: 'تم إيقاف حسابك من قبل الإدارة',
     generic: 'تعذّرت عملية المصادقة. يرجى المحاولة مرة أخرى.',
   },
   fr: {
@@ -221,6 +224,7 @@ const AUTH_ERROR_COPY: Record<
     invalidEmail: 'Format d’adresse e-mail invalide.',
     rateLimit: 'Trop de tentatives. Veuillez patienter un instant puis réessayer.',
     networkError: 'Impossible de joindre Supabase. Vérifiez votre connexion et l’URL du projet.',
+    accountBanned: 'Votre compte a été suspendu par l’administration.',
     generic: 'Échec de l’authentification. Veuillez réessayer.',
   },
   de: {
@@ -233,6 +237,7 @@ const AUTH_ERROR_COPY: Record<
     invalidEmail: 'Ungültiges E-Mail-Format.',
     rateLimit: 'Zu viele Versuche. Bitte warte kurz und versuche es erneut.',
     networkError: 'Supabase ist derzeit nicht erreichbar. Prüfe Verbindung und Projekt-URL.',
+    accountBanned: 'Dein Konto wurde von der Verwaltung gesperrt.',
     generic: 'Authentifizierung fehlgeschlagen. Bitte versuche es erneut.',
   },
 };
@@ -246,6 +251,9 @@ export function formatSupabaseAuthError(
 
   if (!msg) return copy.generic;
   if (msg === 'supabase_not_configured') return copy.notConfigured;
+  if (msg === 'account_banned' || msg.includes('user is banned') || msg.includes('account_banned')) {
+    return copy.accountBanned;
+  }
   if (msg.includes('invalid login credentials') || msg.includes('invalid_credentials')) {
     return copy.invalidCredentials;
   }
